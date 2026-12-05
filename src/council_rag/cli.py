@@ -175,6 +175,19 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mcp(args: argparse.Namespace) -> int:
+    try:
+        from council_rag.mcp_server import server
+    except ImportError as exc:
+        print(
+            f'MCP support needs the optional extra: pip install -e ".[mcp]" ({exc})',
+            file=sys.stderr,
+        )
+        return 1
+    server.run("stdio")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="council-rag", description=__doc__)
     parser.add_argument("--data-dir", default=None, help="data directory (default: ./data)")
@@ -264,6 +277,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("mcp", help="run the MCP server (stdio) for AI assistants and agents")
+    p.set_defaults(func=cmd_mcp)
     return parser
 
 

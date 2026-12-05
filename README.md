@@ -6,7 +6,8 @@ to the official record, or an honest "not found in the minutes".
 
 **Built with:** retrieval-augmented generation (RAG) in Python: BM25 keyword search and bge-small
 embeddings merged with reciprocal rank fusion, cited answers from a local open model (Qwen3.5-9B on
-MLX) or Claude with Citations, FastAPI, PostgreSQL with pgvector, and a retrieval quality gate in CI.
+MLX) or Claude with Citations, FastAPI, an MCP server for AI assistants, PostgreSQL with pgvector,
+and a retrieval quality gate in CI.
 
 [![CI](https://github.com/mrw-soumik/stjohns-council-minutes-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/mrw-soumik/stjohns-council-minutes-rag/actions/workflows/ci.yml)
 
@@ -208,7 +209,7 @@ Requires Python 3.11 or later (developed on 3.14) and, for the browser checks, N
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"            # add ,pgvector for the PostgreSQL store, ,local for MLX answers
+pip install -e ".[dev]"            # add ,pgvector for PostgreSQL, ,local for MLX answers, ,mcp for MCP
 
 council-rag download               # about 10 minutes the first time (polite rate), cached afterwards
 council-rag parse
@@ -255,6 +256,37 @@ pytest -m integration
 
 Use it in the app with `COUNCIL_RAG_VECTOR_STORE=pgvector` and `COUNCIL_RAG_PG_DSN`.
 
+### Use it from an AI assistant (MCP)
+
+`council-rag mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server over
+stdio, so Claude Code, Claude Desktop or any other MCP client can use the minutes as a tool. The
+tools call the same handlers as the FastAPI service, so the same validation, 80-character
+excerpt limit, citations and disclaimer apply.
+
+| Tool | What it does |
+|---|---|
+| `search_minutes` | Hybrid search with optional date filters: meeting, date, agenda item, a short verbatim excerpt, the recorded result and the official link. No model calls. |
+| `ask_minutes` | A short answer citing the meeting and agenda item, or `not_found` instead of a guess. Uses the configured answer model. |
+| `minutes_coverage` | Meetings indexed, their date range and the models in use. |
+
+```bash
+pip install -e ".[mcp]"
+claude mcp add stjohns-council-minutes -- "$PWD/.venv/bin/council-rag" mcp    # Claude Code
+```
+
+For Claude Desktop, add this to `claude_desktop_config.json` (use your own path):
+
+```json
+{"mcpServers": {"stjohns-council-minutes": {"command": "/path/to/repo/.venv/bin/council-rag", "args": ["mcp"]}}}
+```
+
+Checked end to end over stdio against the local index of 97 meetings: `search_minutes` found the
+2026 budget item with its recorded result, and `ask_minutes` answered with a citation to that item
+and returned `not_found` for a question the minutes don't cover. `tests/test_mcp_server.py` runs
+every tool through an in-memory MCP client session in CI, covering argument validation,
+missing-index and missing-credential errors, and a check that nothing is written to stdout, which
+carries the protocol.
+
 ## Data, privacy and copyright
 
 * City documents are © City of St. John's (all rights reserved). They are downloaded for local
@@ -300,7 +332,7 @@ Use it in the app with `COUNCIL_RAG_VECTOR_STORE=pgvector` and `COUNCIL_RAG_PG_D
 ## Repository layout
 
 ```
-src/council_rag/      ingest (downloader, HTML parser), chunking, retrieval, answers, API, CLI
+src/council_rag/      ingest (downloader, HTML parser), chunking, retrieval, answers, API, MCP server, CLI
 eval/                 questions.jsonl, qrels.json, results/ (JSON runs and RESULTS.md)
 docs/                 static demo (GitHub Pages), architecture.svg, screenshots
 scripts/              parity checks, browser checks, published-text share, showcase and results generators
