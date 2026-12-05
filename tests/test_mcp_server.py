@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import anyio
 import pytest
+
+# Optional extra: the unit-test CI job installs it; jobs without it skip this module.
+pytest.importorskip("mcp", reason="needs the [mcp] extra")
+
 from mcp.client.client import Client
 
 from council_rag import api
